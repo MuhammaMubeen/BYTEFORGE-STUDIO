@@ -36,7 +36,17 @@ export function readKey<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(NS + key);
     if (raw == null) return fallback;
-    return { ...(fallback as object), ...JSON.parse(raw) } as T;
+    const parsed: unknown = JSON.parse(raw);
+    // Arrays (activity, saved programs/circuits) must stay arrays. Spreading an
+    // array into an object literal turns it into {0:…,1:…}, which then crashes
+    // with ".slice / .map is not a function" on the next load.
+    if (Array.isArray(fallback)) {
+      return (Array.isArray(parsed) ? parsed : fallback) as T;
+    }
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return { ...(fallback as object), ...(parsed as object) } as T;
+    }
+    return fallback;
   } catch {
     return fallback;
   }
@@ -87,7 +97,8 @@ export type ActivityItem = {
 };
 
 export function getActivity(): ActivityItem[] {
-  return readKey<ActivityItem[]>("activity", []) as unknown as ActivityItem[];
+  const v = readKey<ActivityItem[]>("activity", []);
+  return Array.isArray(v) ? v : [];
 }
 
 export function logActivity(kind: ActivityKind, label: string, detail: string): void {
@@ -109,7 +120,8 @@ export type SavedRecord = {
 };
 
 export function readCollection(key: string): SavedRecord[] {
-  return (readKey<SavedRecord[]>(key, []) ?? []) as unknown as SavedRecord[];
+  const v = readKey<SavedRecord[]>(key, []);
+  return Array.isArray(v) ? v : [];
 }
 
 export function saveRecord(key: string, name: string, payload: unknown): SavedRecord[] {
